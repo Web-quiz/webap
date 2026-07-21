@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4 shadow">
+        <div class="container">
+            <span class="navbar-brand fw-bold">Quiz App Admin Panel</span>
+            <div class="d-flex align-items-center gap-3">
+                <span class="text-white">Logged in as <strong>admin</strong></span>
+                <a href="{{ url_for('logout') }}" class="btn btn-sm btn-outline-light">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container pb-5">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, message in messages %}
+              <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        <ul class="nav nav-pills mb-4" id="adminTabs" role="tablist">
+            <li class="nav-item">
+                <button class="nav-link active fw-bold" id="questions-tab" data-bs-toggle="tab" data-bs-target="#questions" type="button">Manage Questions</button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link fw-bold" id="users-tab" data-bs-toggle="tab" data-bs-target="#users" type="button">Manage Users</button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="adminTabContent">
+            <!-- QUESTIONS MANAGEMENT -->
+            <div class="tab-pane fade show active" id="questions">
+                <div class="card border-0 shadow-sm p-4 mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4 class="fw-bold m-0">Bulk Import / Export CSV</h4>
+                        <a href="{{ url_for('export_csv') }}" class="btn btn-outline-success btn-sm">Download Questions CSV</a>
+                    </div>
+                    <form action="{{ url_for('upload_csv') }}" method="POST" enctype="multipart/form-data" class="row g-2 align-items-center">
+                        <div class="col-auto">
+                            <input type="file" name="csv_file" class="form-control" accept=".csv" required>
+                        </div>
+                        <div class="col-auto">
+                            <button type="submit" class="btn btn-success fw-bold">Upload CSV</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="card border-0 shadow-sm p-4 mb-4">
+                    <h4 class="fw-bold mb-3">Add Question</h4>
+                    <form action="{{ url_for('add_question') }}" method="POST" class="row g-3">
+                        <div class="col-md-3">
+                            <input type="text" name="topic" class="form-control" placeholder="Topic" required>
+                        </div>
+                        <div class="col-md-9">
+                            <input type="text" name="question_text" class="form-control" placeholder="Question Text" required>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" name="option_a" class="form-control" placeholder="Option A" required>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" name="option_b" class="form-control" placeholder="Option B" required>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" name="option_c" class="form-control" placeholder="Option C" required>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" name="option_d" class="form-control" placeholder="Option D" required>
+                        </div>
+                        <div class="col-md-3">
+                            <select name="correct_option" class="form-select" required>
+                                <option value="" disabled selected>Correct Answer</option>
+                                <option value="A">A</option>
+                                <option value="B">B</option>
+                                <option value="C">C</option>
+                                <option value="D">D</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <input type="text" name="explanation" class="form-control" placeholder="Explanation (Optional)">
+                        </div>
+                        <div class="col-md-3">
+                            <button type="submit" class="btn btn-primary w-100 fw-bold">Add Question</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="card border-0 shadow-sm p-4">
+                    <h4 class="fw-bold mb-3">Questions List</h4>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Topic</th>
+                                    <th>Question</th>
+                                    <th>Answer</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for q in questions %}
+                                <tr>
+                                    <td>{{ q.id }}</td>
+                                    <td><span class="badge bg-secondary">{{ q.topic }}</span></td>
+                                    <td>{{ q.question_text }}</td>
+                                    <td><span class="badge bg-success">{{ q.correct_option }}</span></td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editQModal{{ q.id }}">Edit</button>
+                                        <a href="{{ url_for('delete_question', q_id=q.id) }}" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this question?')">Delete</a>
+                                    </td>
+                                </tr>
+
+                                <div class="modal fade" id="editQModal{{ q.id }}" tabindex="-1">
+                                    <div class="modal-dialog">
+                                        <div class="modal-content">
+                                            <form action="{{ url_for('edit_question', q_id=q.id) }}" method="POST">
+                                                <div class="modal-header">
+                                                    <h5 class="modal-title">Edit Question #{{ q.id }}</h5>
+                                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                                </div>
+                                                <div class="modal-body d-flex flex-column gap-2">
+                                                    <input type="text" name="topic" class="form-control" value="{{ q.topic }}" required>
+                                                    <textarea name="question_text" class="form-control" required>{{ q.question_text }}</textarea>
+                                                    <input type="text" name="option_a" class="form-control" value="{{ q.option_a }}" required>
+                                                    <input type="text" name="option_b" class="form-control" value="{{ q.option_b }}" required>
+                                                    <input type="text" name="option_c" class="form-control" value="{{ q.option_c }}" required>
+                                                    <input type="text" name="option_d" class="form-control" value="{{ q.option_d }}" required>
+                                                    <select name="correct_option" class="form-select" required>
+                                                        <option value="A" {% if q.correct_option == 'A' %}selected{% endif %}>A</option>
+                                                        <option value="B" {% if q.correct_option == 'B' %}selected{% endif %}>B</option>
+                                                        <option value="C" {% if q.correct_option == 'C' %}selected{% endif %}>C</option>
+                                                        <option value="D" {% if q.correct_option == 'D' %}selected{% endif %}>D</option>
+                                                    </select>
+                                                    <textarea name="explanation" class="form-control" placeholder="Explanation">{{ q.explanation }}</textarea>
+                                                </div>
+                                                <div class="modal-footer">
+                                                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- USERS MANAGEMENT -->
+            <div class="tab-pane fade" id="users">
+                <div class="card border-0 shadow-sm p-4 mb-4">
+                    <h4 class="fw-bold mb-3">Add New User</h4>
+                    <form action="{{ url_for('add_user') }}" method="POST" class="row g-3">
+                        <div class="col-md-4">
+                            <input type="text" name="username" class="form-control" placeholder="Username" required>
+                        </div>
+                        <div class="col-md-4">
+                            <input type="password" name="password" class="form-control" placeholder="Password" required>
+                        </div>
+                        <div class="col-md-2 d-flex align-items-center">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="is_admin" id="isAdminCheck">
+                                <label class="form-check-label" for="isAdminCheck">Is Admin</label>
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-primary w-100 fw-bold">Create User</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="card border-0 shadow-sm p-4">
+                    <h4 class="fw-bold mb-3">Registered Users</h4>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Username</th>
+                                    <th>Role</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for u in users %}
+                                <tr>
+                                    <td>{{ u.id }}</td>
+                                    <td><strong>{{ u.username }}</strong></td>
+                                    <td>
+                                        {% if u.is_admin %}
+                                            <span class="badge bg-danger">Admin</span>
+                                        {% else %}
+                                            <span class="badge bg-info text-dark">User</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editUserModal{{ u.id }}">Edit</button>
+                                        <a href="{{ url_for('delete_user', user_id=u.id) }}" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete user {{ u.username }}?')">Delete</a>
+                                    </td>
+                                </tr>
+
+                                <div class="modal fade" id="editUserModal{{ u.id }}" tabindex="-1">
+                                    <div class="modal-dialog">
+                                        <div class="modal-content">
+                                            <form action="{{ url_for('edit_user', user_id=u.id) }}" method="POST">
+                                                <div class="modal-header">
+                                                    <h5 class="modal-title">Edit User: {{ u.username }}</h5>
+                                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                                </div>
+                                                <div class="modal-body d-flex flex-column gap-3">
+                                                    <input type="text" name="username" class="form-control" value="{{ u.username }}" required>
+                                                    <input type="password" name="password" class="form-control" placeholder="New Password (leave empty to keep current)">
+                                                    <div class="form-check">
+                                                        <input class="form-check-input" type="checkbox" name="is_admin" id="editAdminCheck{{ u.id }}" {% if u.is_admin %}checked{% endif %}>
+                                                        <label class="form-check-label" for="editAdminCheck{{ u.id }}">Admin Privileges</label>
+                                                    </div>
+                                                </div>
+                                                <div class="modal-footer">
+                                                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

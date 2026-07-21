@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+  <div class="container">
+    <a class="navbar-brand fw-bold" href="#">Admin Dashboard</a>
+    <div>
+      <a href="{{ url_for('home') }}" class="btn btn-outline-light btn-sm me-2">Quiz Home</a>
+      <a href="{{ url_for('logout') }}" class="btn btn-danger btn-sm">Logout</a>
+    </div>
+  </div>
+</nav>
+
+<div class="container pb-5">
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for message in messages %}
+          <div class="alert alert-info alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <!-- Admin Navigation Tabs -->
+    <ul class="nav nav-tabs mb-4" id="adminTab" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button class="nav-link active fw-bold" id="questions-tab" data-bs-toggle="tab" data-bs-target="#questions" type="button" role="tab">Questions Management</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link fw-bold" id="users-tab" data-bs-toggle="tab" data-bs-target="#users" type="button" role="tab">User Management</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link fw-bold" id="attempts-tab" data-bs-toggle="tab" data-bs-target="#attempts" type="button" role="tab">Quiz Attempts History</button>
+      </li>
+    </ul>
+
+    <div class="tab-content" id="adminTabContent">
+      
+      <!-- TAB 1: QUESTIONS MANAGEMENT -->
+      <div class="tab-pane fade show active" id="questions" role="tabpanel">
+        <div class="row g-4 mb-4">
+          <!-- Manual Add Form -->
+          <div class="col-md-7">
+            <div class="card shadow-sm p-3">
+              <h5 class="card-title text-primary">Add Question Manually</h5>
+              <form action="/admin/add_question" method="POST">
+                <div class="mb-2">
+                  <input type="text" name="topic" class="form-control" placeholder="Topic (e.g. Python, Math)" required>
+                </div>
+                <div class="mb-2">
+                  <textarea name="question_text" class="form-control" placeholder="Question Text" rows="2" required></textarea>
+                </div>
+                <div class="row g-2 mb-2">
+                  <div class="col-6"><input type="text" name="option_a" class="form-control" placeholder="Option A" required></div>
+                  <div class="col-6"><input type="text" name="option_b" class="form-control" placeholder="Option B" required></div>
+                  <div class="col-6"><input type="text" name="option_c" class="form-control" placeholder="Option C" required></div>
+                  <div class="col-6"><input type="text" name="option_d" class="form-control" placeholder="Option D" required></div>
+                </div>
+                <div class="row g-2 mb-2">
+                  <div class="col-6">
+                    <select name="correct_option" class="form-select" required>
+                      <option value="">Correct Answer...</option>
+                      <option value="A">A</option>
+                      <option value="B">B</option>
+                      <option value="C">C</option>
+                      <option value="D">D</option>
+                    </select>
+                  </div>
+                  <div class="col-6">
+                    <input type="text" name="explanation" class="form-control" placeholder="Explanation (Optional)">
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-100 btn-sm">Add Question</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- CSV Upload Form -->
+          <div class="col-md-5">
+            <div class="card shadow-sm p-3 h-100">
+              <h5 class="card-title text-success">Upload Questions via CSV</h5>
+              <p class="text-muted small mb-2">CSV Headers: <code>topic, question_text, option_a, option_b, option_c, option_d, correct_option, explanation</code></p>
+              <form action="{{ url_for('upload_csv') }}" method="POST" enctype="multipart/form-data" class="mt-auto">
+                <div class="mb-3">
+                  <input type="file" name="file" class="form-control" accept=".csv" required>
+                </div>
+                <button type="submit" class="btn btn-success w-100 btn-sm">Upload CSV</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- Questions List Table -->
+        <div class="card shadow-sm p-3">
+          <h5 class="card-title">Existing Questions</h5>
+          <div class="table-responsive">
+            <table class="table table-striped table-hover align-middle small">
+              <thead class="table-dark">
+                <tr>
+                  <th>ID</th>
+                  <th>Topic</th>
+                  <th>Question</th>
+                  <th>Correct</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for q in questions %}
+                <tr>
+                  <td>{{ q['id'] if q['id'] is defined else q.id }}</td>
+                  <td><span class="badge bg-secondary">{{ q['topic'] if q['topic'] is defined else q.topic }}</span></td>
+                  <td>{{ q['question_text'] if q['question_text'] is defined else q.question_text }}</td>
+                  <td><strong class="text-success">{{ q['correct_option'] if q['correct_option'] is defined else q.correct_option }}</strong></td>
+                  <td>
+                    <form action="/admin/delete_question/{{ q['id'] if q['id'] is defined else q.id }}" method="POST" onsubmit="return confirm('Delete this question?');">
+                      <button type="submit" class="btn btn-danger btn-sm py-0">Delete</button>
+                    </form>
+                  </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-center text-muted">No questions found.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: USER MANAGEMENT -->
+      <div class="tab-pane fade" id="users" role="tabpanel">
+        <div class="row g-4">
+          <!-- Add User Column -->
+          <div class="col-md-4">
+            <div class="card shadow-sm p-3">
+              <h5 class="card-title text-primary">Add New User</h5>
+              <form action="/admin/add_user" method="POST">
+                <div class="mb-2">
+                  <input type="text" name="username" class="form-control" placeholder="Username" required>
+                </div>
+                <div class="mb-2">
+                  <input type="password" name="password" class="form-control" placeholder="Password" required>
+                </div>
+                <div class="mb-3">
+                  <select name="role" class="form-select">
+                    <option value="user">User</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-primary w-100 btn-sm">Create User</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Registered Users Table Column -->
+          <div class="col-md-8">
+            <div class="card shadow-sm p-3">
+              <h5 class="card-title">Registered Users</h5>
+              <div class="table-responsive">
+                <table class="table table-striped align-middle small">
+                  <thead class="table-dark">
+                    <tr>
+                      <th>ID</th>
+                      <th>Username</th>
+                      <th>Password</th>
+                      <th>Role</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for u in users %}
+                    <tr>
+                      <td>{{ u['id'] if u['id'] is defined else u.id }}</td>
+                      <td><strong>{{ u['username'] if u['username'] is defined else u.username }}</strong></td>
+                      <td><code>{{ u['password'] if u['password'] is defined else u.password }}</code></td>
+                      <td>
+                        <span class="badge {% if (u['role'] if u['role'] is defined else u.role) == 'admin' %}bg-danger{% else %}bg-info{% endif %}">
+                          {{ u['role'] if u['role'] is defined else u.role }}
+                        </span>
+                      </td>
+                      <td>
+                        {% if (u['username'] if u['username'] is defined else u.username) != 'admin' %}
+                        <form action="/admin/delete_user/{{ u['id'] if u['id'] is defined else u.id }}" method="POST" onsubmit="return confirm('Delete user?');">
+                          <button type="submit" class="btn btn-danger btn-sm py-0">Delete</button>
+                        </form>
+                        {% endif %}
+                      </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                      <td colspan="5" class="text-center text-muted">No users found.</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: QUIZ ATTEMPTS HISTORY -->
+      <div class="tab-pane fade" id="attempts" role="tabpanel">
+        <div class="card shadow-sm p-3">
+          <h5 class="card-title">Quiz History & Performance</h5>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle small">
+              <thead class="table-dark">
+                <tr>
+                  <th>User</th>
+                  <th>Topic Filter</th>
+                  <th>Score</th>
+                  <th>Percentage</th>
+                  <th>Date & Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for a in attempts %}
+                <tr>
+                  <td><strong>{{ a['username'] if a['username'] is defined else a.username }}</strong></td>
+                  <td>{{ a['topic_filter'] if a['topic_filter'] is defined else a.topic_filter }}</td>
+                  <td>{{ a['score'] if a['score'] is defined else a.score }} / {{ a['total'] if a['total'] is defined else a.total }}</td>
+                  <td>
+                    <span class="badge {% if (a['percentage'] if a['percentage'] is defined else a.percentage)|int >= 70 %}bg-success{% elif (a['percentage'] if a['percentage'] is defined else a.percentage)|int >= 40 %}bg-warning{% else %}bg-danger{% endif %}">
+                      {{ a['percentage'] if a['percentage'] is defined else a.percentage }}%
+                    </span>
+                  </td>
+                  <td class="text-muted">{{ a['timestamp'] if a['timestamp'] is defined else a.timestamp }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-center text-muted">No quiz attempts recorded yet.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div> <!-- End of tab-content -->
+</div> <!-- End of container -->
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
