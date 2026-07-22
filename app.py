@@ -3,11 +3,25 @@ import sqlite3
 import pandas as pd
 import random
 from functools import wraps
+from flask import Flask, render_template, request, redirect, url_for, session, flash
+import sqlite3
+# --- ADD FLASK-LIMITER IMPORTS HERE ---
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 
 app = Flask(__name__)
 app.secret_key = 'super_secret_quiz_key'
 DATABASE = 'quiz.db'
+app = Flask(__name__)
+app.secret_key = 'your_secret_key'  # or os.environ.get('SECRET_KEY')
 
+# --- ADD LIMITER INITIALIZATION HERE ---
+limiter = Limiter(
+    get_remote_address,
+    app=app,
+    default_limits=["200 per day", "50 per hour"],
+    storage_uri="memory://"  # Keeps rate-limit counts in server memory
+)
 def get_db():
     conn = sqlite3.connect(DATABASE)
     conn.row_factory = sqlite3.Row
@@ -87,6 +101,7 @@ def login_required(f):
 # --- Authentication Routes ---
 
 @app.route('/login', methods=['GET', 'POST'])
+@limiter.limit("5 per minute")
 def login():
     if request.method == 'POST':
         username = request.form.get('username', '').strip()
@@ -109,6 +124,7 @@ def login():
         else:
             flash("Invalid credentials!")
             
+    pass
     return render_template('login.html')
 
 @app.route('/register', methods=['GET', 'POST'])
@@ -401,16 +417,92 @@ def delete_question(q_id):
 
     conn = get_db()
     cursor = conn.cursor()
+    # ✅ Fixed version:
     cursor.execute("DELETE FROM questions WHERE id = ?", (q_id,))
     conn.commit()
     conn.close()
     flash("Question deleted successfully!")
     return redirect(url_for('admin'))
-
-@app.route('/profile')
+# --- ADMIN: ADD NEW USER ---
+@app.route('/admin/add_user', methods=['POST'])
 @login_required
-def profile():
-    return render_template('profile.html', username=session.get('logged_in_user'))
+def add_user():
+    if session.get('user_role') != 'admin':
+        return redirect(url_for('home'))
+
+    username = request.form.get('username', '').strip()
+    password = request.form.get('password', '').strip()
+    role = request.form.get('role', 'user').strip()
+
+    if username and password:
+        conn = get_db()
+        cursor = conn.cursor()
+        
+        # Check if username already exists
+        cursor.execute("SELECT id FROM users WHERE username = ?", (username,))
+        if cursor.fetchone():
+            flash("Username already exists!")
+        else:
+            # Note: Hash password here if using Werkzeug, e.g. generate_password_hash(password)
+            cursor.execute("INSERT INTO users (username, password, role) VALUES (?, ?, ?)", 
+                           (username, password, role))
+            conn.commit()
+            flash("New user created successfully!")
+        conn.close()
+    else:
+        flash("Please provide both username and password.")
+
+    return redirect(url_for('admin'))
+
+
+@app.route('/admin/profile')
+@login_required
+def admin_profile():
+    if session.get('user_role') != 'admin':
+        flash("Unauthorized access!")
+        return redirect(url_for('home'))
+    return render_template('admin_profile.html')
+
+# --- HANDLE PROFILE UPDATE ---
+@app.route('/admin/update_profile', methods=['POST'])
+@login_required
+def admin_update_profile():
+    if session.get('user_role') != 'admin':
+        flash("Unauthorized access!")
+        return redirect(url_for('home'))
+
+    new_username = request.form.get('username', '').strip()
+    new_password = request.form.get('password', '').strip()
+    current_admin = session.get('logged_in_user')
+
+    if not new_username:
+        flash("Username cannot be empty!")
+        return redirect(url_for('admin_profile'))
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    if new_username != current_admin:
+        cursor.execute("SELECT id FROM users WHERE username = ?", (new_username,))
+        if cursor.fetchone():
+            conn.close()
+            flash("Username already taken!")
+            return redirect(url_for('admin_profile'))
+
+    if new_password:
+        cursor.execute("UPDATE users SET username = ?, password = ? WHERE username = ?", 
+                       (new_username, new_password, current_admin))
+    else:
+        cursor.execute("UPDATE users SET username = ? WHERE username = ?", 
+                       (new_username, current_admin))
+
+    conn.commit()
+    conn.close()
+
+    session['logged_in_user'] = new_username
+    flash("Admin profile updated successfully!")
+
+    return redirect(url_for('admin_profile'))
 
 if __name__ == '__main__':
     init_db()
