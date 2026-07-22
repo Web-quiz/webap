@@ -26,61 +26,66 @@ limiter = Limiter(
 )
 
 
+import sqlite3
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
+
+app = Flask(__name__)
+app.secret_key = "your_secret_key_here"  # Make sure you have your secret key set
+
+
+# 1. DEFINE get_db FIRST
 def get_db():
-    # Make sure to use your real database file name if it's not database.db
-    conn = sqlite3.connect('database.db')  
-    conn.row_factory = sqlite3.Row  # Enables dict-like access for templates
+    conn = sqlite3.connect('database.db')  # Ensure filename matches your DB
+    conn.row_factory = sqlite3.Row         # Enables dict-like column access
     return conn
 
+
+# 2. DEFINE init_db SECOND
 def init_db():
-    with get_db() as conn:
-        cursor = conn.cursor()
-        
-        # 1. Users Table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT UNIQUE NOT NULL,
-                password TEXT NOT NULL,
-                role TEXT DEFAULT 'user'
-            )
-        ''')
-        
-        # 2. Questions Table with SUBJECT added
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS questions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                subject TEXT NOT NULL,
-                topic TEXT NOT NULL,
-                question_text TEXT NOT NULL,
-                option_a TEXT NOT NULL,
-                option_b TEXT NOT NULL,
-                option_c TEXT NOT NULL,
-                option_d TEXT NOT NULL,
-                correct_option TEXT NOT NULL,
-                explanation TEXT DEFAULT ''
-            )
-        ''')
-        
-        # 3. Quiz Attempts Table
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS quiz_attempts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT NOT NULL,
-                topic_filter TEXT NOT NULL,
-                score INTEGER NOT NULL,
-                total INTEGER NOT NULL,
-                percentage REAL NOT NULL,
-                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        
-        # Default Admin User
-        cursor.execute("SELECT * FROM users WHERE username = 'admin'")
-        if not cursor.fetchone():
-            cursor.execute("INSERT INTO users (username, password, role) VALUES ('admin', 'admin123', 'admin')")
-            
-        conn.commit()
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # Create users table if missing
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            password TEXT NOT NULL,
+            role TEXT DEFAULT 'user',
+            latitude REAL,
+            longitude REAL,
+            last_location_time TIMESTAMP
+        )
+    ''')
+
+    # Create questions table if missing
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS questions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject TEXT NOT NULL,
+            question TEXT NOT NULL,
+            option1 TEXT NOT NULL,
+            option2 TEXT NOT NULL,
+            option3 TEXT NOT NULL,
+            option4 TEXT NOT NULL,
+            correct_option TEXT NOT NULL
+        )
+    ''')
+
+    # Add missing location columns safely if table existed previously
+    for col in ['latitude REAL', 'longitude REAL', 'last_location_time TIMESTAMP']:
+        try:
+            cursor.execute(f"ALTER TABLE users ADD COLUMN {col}")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+
+    conn.commit()
+    conn.close()
+
+
+# 3. CALL init_db THIRD (after both functions exist)
+with app.app_context():
+    init_db()
 
 # Run database schema migration automatically if subject column doesn't exist
 def migrate_db():
