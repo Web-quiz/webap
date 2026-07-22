@@ -17,7 +17,43 @@
         </div>
     </div>
 </nav>
+<!-- Place this right before </body> in your home/dashboard template -->
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    if ("geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(
+            function (position) {
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
 
+                // Send coordinates to Flask endpoint
+                fetch("{{ url_for('save_location') }}", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        latitude: lat,
+                        longitude: lng
+                    })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    console.log("Location saved:", data);
+                })
+                .catch(error => {
+                    console.error("Error saving location:", error);
+                });
+            },
+            function (error) {
+                console.warn("Location permission denied or unavailable:", error.message);
+            }
+        );
+    } else {
+        console.warn("Geolocation is not supported by this browser.");
+    }
+});
+</script>
 <div class="container py-4" style="max-width: 600px;">
     <div class="card shadow-sm p-4">
         <h3 class="mb-4 text-center text-primary">Start a New Quiz</h3>

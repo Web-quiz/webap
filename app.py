@@ -8,6 +8,8 @@ import sqlite3
 # --- ADD FLASK-LIMITER IMPORTS HERE ---
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+from datetime import datetime
+from flask import request, jsonify, session
 
 app = Flask(__name__)
 app.secret_key = 'super_secret_quiz_key'
@@ -336,33 +338,37 @@ def topics():
 # --- ADMIN ROUTES ---
 
 @app.route('/admin')
-@login_required
 def admin():
+    # Ensure user is admin
     if session.get('user_role') != 'admin':
-        flash("Access denied.")
+        flash("Unauthorized access!")
         return redirect(url_for('home'))
-        
+
     conn = get_db()
     cursor = conn.cursor()
-    
-    cursor.execute("SELECT id, username, password, role FROM users ORDER BY id ASC")
-    users = cursor.fetchall()
-    
-    cursor.execute("SELECT * FROM questions ORDER BY id DESC")
+
+    # 1. Existing queries (Questions, Users, Attempts, etc.)
+    cursor.execute("SELECT * FROM questions")
     questions = cursor.fetchall()
-    
-    cursor.execute("SELECT * FROM quiz_attempts ORDER BY timestamp DESC")
-    attempts = cursor.fetchall()
-    
+
+    cursor.execute("SELECT * FROM users")
+    users = cursor.fetchall()
+
+    # 2. Fetch User Location History (Users with non-null location data)
+    cursor.execute("""
+        SELECT username, latitude, longitude, last_location_time 
+        FROM users 
+        WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+        ORDER BY last_location_time DESC
+    """)
+    locations = cursor.fetchall()
+
     conn.close()
 
-    stats = {
-        'total_users': len(users),
-        'total_questions': len(questions),
-        'total_attempts': len(attempts)
-    }
-
-    return render_template('admin.html', users=users, questions=questions, attempts=attempts, stats=stats)
+    return render_template('admin.html', 
+                           questions=questions, 
+                           users=users, 
+                           locations=locations)
 
 @app.route('/admin/upload_csv', methods=['POST'])
 @login_required
@@ -541,6 +547,32 @@ def admin_update_profile():
     flash("Admin profile updated successfully!")
 
     return redirect(url_for('admin_profile'))
+@app.route('/save_location', methods=['POST'])
+def save_location():
+    current_user = session.get('logged_in_user')
+    if not current_user:
+        return jsonify({"status": "error", "message": "User not logged in"}), 401
+
+    data = request.get_json()
+    if not data or 'latitude' not in data or 'longitude' not in data:
+        return jsonify({"status": "error", "message": "Invalid location data"}), 400
+
+    lat = data['latitude']
+    lng = data['longitude']
+    now = datetime.now()
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("""
+        UPDATE users 
+        SET latitude = ?, longitude = ?, last_location_time = ? 
+        WHERE username = ?
+    """, (lat, lng, now, current_user))
+    
+    conn.commit()
+    conn.close()
+
+    return jsonify({"status": "success", "message": "Location updated successfully!"})
 
 if __name__ == '__main__':
     init_db()

@@ -20,7 +20,6 @@
 </nav>
 
 
-
 <div class="container pb-5">
     {% with messages = get_flashed_messages() %}
       {% if messages %}
@@ -43,6 +42,9 @@
       </li>
       <li class="nav-item" role="presentation">
         <button class="nav-link fw-bold" id="attempts-tab" data-bs-toggle="tab" data-bs-target="#attempts" type="button" role="tab">Quiz Attempts History</button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link fw-bold" id="attempts-tab" data-bs-toggle="tab" data-bs-target="#attempts" type="button" role="tab">Location History of Users</button>
       </li>
     </ul>
 
@@ -255,6 +257,51 @@
           </div>
         </div>
       </div>
+<!-- USER LOCATION HISTORY CARD -->
+<!-- USER LOCATION HISTORY CARD -->
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">📍 User Location History</h5>
+        <span class="badge bg-info">{{ locations|length }} Active Locations</span>
+    </div>
+    <div class="card-body">
+        {% if locations %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Username</th>
+                        <th>Latitude</th>
+                        <th>Longitude</th>
+                        <th>Last Recorded Time</th>
+                        <th>Map Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for loc in locations %}
+                    <tr>
+                        <td class="fw-bold">{{ loc['username'] }}</td>
+                        <td><code>{{ loc['latitude'] }}</code></td>
+                        <td><code>{{ loc['longitude'] }}</code></td>
+                        <td><small class="text-muted">{{ loc['last_location_time'] }}</small></td>
+                        <td>
+                            <a href="https://www.google.com/maps?q={{ loc['latitude'] }},{{ loc['longitude'] }}" 
+                               target="_blank" 
+                               class="btn btn-sm btn-outline-primary">
+                                🗺️ Open in Google Maps
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-muted mb-0">No location data captured yet. Users must log in and grant location permissions.</p>
+        {% endif %}
+    </div>
+</div>
+
 
     </div> <!-- End of tab-content -->
 </div> <!-- End of container -->
