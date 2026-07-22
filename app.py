@@ -24,9 +24,12 @@ limiter = Limiter(
     default_limits=["200 per day", "50 per hour"],
     storage_uri="memory://"  # Keeps rate-limit counts in server memory
 )
+
+
 def get_db():
-    conn = sqlite3.connect(DATABASE)
-    conn.row_factory = sqlite3.Row
+    # Make sure to use your real database file name if it's not database.db
+    conn = sqlite3.connect('database.db')  
+    conn.row_factory = sqlite3.Row  # Enables dict-like access for templates
     return conn
 
 def init_db():
@@ -573,7 +576,19 @@ def save_location():
     conn.close()
 
     return jsonify({"status": "success", "message": "Location updated successfully!"})
+# Place this at the bottom of app.py before app.run()
+def init_db_columns():
+    conn = get_db()
+    cursor = conn.cursor()
+    for col in ['latitude REAL', 'longitude REAL', 'last_location_time TIMESTAMP']:
+        try:
+            cursor.execute(f"ALTER TABLE users ADD COLUMN {col}")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+    conn.commit()
+    conn.close()
 
+init_db_columns()  # Runs automatically when app starts
 if __name__ == '__main__':
     init_db()
     migrate_db()
