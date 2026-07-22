@@ -157,6 +157,44 @@ def logout():
     flash("You have been logged out.")
     return redirect(url_for('login'))
 
+# --- USER PROFILE PAGE ---
+@app.route('/user/profile')
+def user_profile():
+    if not session.get('logged_in_user'):
+        flash("Please log in first.")
+        return redirect(url_for('login')) # change 'login' to your login route name if different
+    
+    return render_template('user_profile.html')
+
+
+# --- HANDLE USER PASSWORD UPDATE ---
+@app.route('/user/update_password', methods=['POST'])
+def update_user_password():
+    current_user = session.get('logged_in_user')
+    if not current_user:
+        flash("Please log in first.")
+        return redirect(url_for('login'))
+
+    new_password = request.form.get('new_password', '').strip()
+    confirm_password = request.form.get('confirm_password', '').strip()
+
+    if not new_password or not confirm_password:
+        flash("Password fields cannot be empty!")
+        return redirect(url_for('user_profile'))
+
+    if new_password != confirm_password:
+        flash("Passwords do not match!")
+        return redirect(url_for('user_profile'))
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE users SET password = ? WHERE username = ?", (new_password, current_user))
+    conn.commit()
+    conn.close()
+
+    flash("Password updated successfully!")
+    return redirect(url_for('user_profile'))
+
 # --- Quiz Routes ---
 
 @app.route('/')
