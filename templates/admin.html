@@ -53,9 +53,17 @@
             <div class="card shadow-sm p-3">
               <h5 class="card-title text-primary">Add Question Manually</h5>
               <form action="/admin/add_question" method="POST">
-                <div class="mb-2">
-                  <input type="text" name="topic" class="form-control" placeholder="Topic (e.g. Python, Math)" required>
-                </div>
+                <div class="row">
+    <div class="col-md-6 mb-3">
+        <label class="form-label fw-bold">Subject</label>
+        <input type="text" name="subject" class="form-control" placeholder="e.g. Computer Science" required>
+    </div>
+    <div class="col-md-6 mb-3">
+        <label class="form-label fw-bold">Topic</label>
+        <input type="text" name="topic" class="form-control" placeholder="e.g. Hardware" required>
+    </div>
+</div>
+                
                 <div class="mb-2">
                   <textarea name="question_text" class="form-control" placeholder="Question Text" rows="2" required></textarea>
                 </div>
@@ -88,7 +96,7 @@
           <div class="col-md-5">
             <div class="card shadow-sm p-3 h-100">
               <h5 class="card-title text-success">Upload Questions via CSV</h5>
-              <p class="text-muted small mb-2">CSV Headers: <code>topic, question_text, option_a, option_b, option_c, option_d, correct_option, explanation</code></p>
+              <p class="text-muted small mb-2">CSV Headers: <code> subject, topic, question_text, option_a, option_b, option_c, option_d, correct_option, explanation</code></p>
               <form action="{{ url_for('upload_csv') }}" method="POST" enctype="multipart/form-data" class="mt-auto">
                 <div class="mb-3">
                   <input type="file" name="file" class="form-control" accept=".csv" required>
@@ -165,42 +173,43 @@
             <div class="card shadow-sm p-3">
               <h5 class="card-title">Registered Users</h5>
               <div class="table-responsive">
-                <table class="table table-striped align-middle small">
-                  <thead class="table-dark">
-                    <tr>
-                      <th>ID</th>
-                      <th>Username</th>
-                      <th>Password</th>
-                      <th>Role</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {% for u in users %}
-                    <tr>
-                      <td>{{ u['id'] if u['id'] is defined else u.id }}</td>
-                      <td><strong>{{ u['username'] if u['username'] is defined else u.username }}</strong></td>
-                      <td><code>{{ u['password'] if u['password'] is defined else u.password }}</code></td>
-                      <td>
-                        <span class="badge {% if (u['role'] if u['role'] is defined else u.role) == 'admin' %}bg-danger{% else %}bg-info{% endif %}">
-                          {{ u['role'] if u['role'] is defined else u.role }}
-                        </span>
-                      </td>
-                      <td>
-                        {% if (u['username'] if u['username'] is defined else u.username) != 'admin' %}
-                        <form action="/admin/delete_user/{{ u['id'] if u['id'] is defined else u.id }}" method="POST" onsubmit="return confirm('Delete user?');">
-                          <button type="submit" class="btn btn-danger btn-sm py-0">Delete</button>
-                        </form>
-                        {% endif %}
-                      </td>
-                    </tr>
+                <table class="table table-striped align-middle">
+                  <thead>
+            <tr>
+                <th>ID</th>
+                <th>Username</th>
+                <th>Password</th>
+                <th>Role</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for user in users %}
+            <tr>
+                <td>{{ user.id }}</td>
+                <td><strong>{{ user.username }}</strong></td>
+                <td><code>{{ user.password }}</code></td>
+                <td>
+                    {% if user.role == 'admin' %}
+                        <span class="badge bg-danger">Admin</span>
                     {% else %}
-                    <tr>
-                      <td colspan="5" class="text-center text-muted">No users found.</td>
-                    </tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
+                        <span class="badge bg-primary">User</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if user.username != 'admin' %}
+                    <form action="{{ url_for('delete_user', user_id=user.id) }}" method="POST" onsubmit="return confirm('Delete this user?');" style="display:inline;">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+                    </form>
+                    {% else %}
+                        <small class="text-muted">System Admin</small>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+       
+</table>
               </div>
             </div>
           </div>

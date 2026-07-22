@@ -1,12 +1,11 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
 import sqlite3
 import pandas as pd
-import os
 import random
 from functools import wraps
 
 app = Flask(__name__)
-app.secret_key = 'super_secret_quiz_key'  # Required for sessions
+app.secret_key = 'super_secret_quiz_key'
 DATABASE = 'quiz.db'
 
 def get_db():
@@ -28,10 +27,11 @@ def init_db():
             )
         ''')
         
-        # 2. Questions Table
+        # 2. Questions Table with SUBJECT added
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS questions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                subject TEXT NOT NULL,
                 topic TEXT NOT NULL,
                 question_text TEXT NOT NULL,
                 option_a TEXT NOT NULL,
@@ -63,7 +63,18 @@ def init_db():
             
         conn.commit()
 
-# Decorator to enforce login
+# Run database schema migration automatically if subject column doesn't exist
+def migrate_db():
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("PRAGMA table_info(questions);")
+    columns = [col['name'] for col in cursor.fetchall()]
+    if 'subject' not in columns:
+        cursor.execute("ALTER TABLE questions ADD COLUMN subject TEXT NOT NULL DEFAULT 'General';")
+        conn.commit()
+    conn.close()
+
+# Enforce login decorator
 def login_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
@@ -88,11 +99,10 @@ def login():
         conn.close()
         
         if user:
-            session['user_id'] = user['id']  # <-- Store user_id in session
+            session['user_id'] = user['id']
             session['logged_in_user'] = user['username']
             session['user_role'] = user['role']
             flash("Login successful!")
-            
             if user['role'] == 'admin':
                 return redirect(url_for('admin'))
             return redirect(url_for('home'))
@@ -121,7 +131,7 @@ def register():
             return redirect(url_for('login'))
         except sqlite3.IntegrityError:
             conn.close()
-            flash("Username already exists! Please choose another.")
+            flash("Username already exists!")
             
     return render_template('register.html')
 
@@ -138,42 +148,63 @@ def logout():
 def home():
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT DISTINCT topic FROM questions")
-    topics = [row['topic'] for row in cursor.fetchall()]
+    cursor.execute("SELECT DISTINCT subject FROM questions")
+    subjects = [row['subject'] for row in cursor.fetchall()]
     conn.close()
     
-    return render_template('index.html', username=session['logged_in_user'], topics=topics)
+    return render_template('index.html', username=session['logged_in_user'], subjects=subjects)
+
+# Endpoint to fetch topics based on selected subject dynamically
+@app.route('/get_topics/<subject>')
+@login_required
+def get_topics(subject):
+    conn = get_db()
+    cursor = conn.cursor()
+    if subject == 'All':
+        cursor.execute("SELECT DISTINCT topic FROM questions")
+    else:
+        cursor.execute("SELECT DISTINCT topic FROM questions WHERE subject = ?", (subject,))
+    topics = [row['topic'] for row in cursor.fetchall()]
+    conn.close()
+    return jsonify(topics)
 
 @app.route('/start_quiz', methods=['POST'])
 @login_required
 def start_quiz():
+    selected_subject = request.form.get('subject', 'All')
     selected_topics = request.form.getlist('topics')
     num_questions = int(request.form.get('num_questions', 10))
     
     conn = get_db()
     cursor = conn.cursor()
     
+    query = "SELECT * FROM questions WHERE 1=1"
+    params = []
+
+    if selected_subject != 'All':
+        query += " AND subject = ?"
+        params.append(selected_subject)
+        
     if selected_topics and 'All' not in selected_topics:
         placeholders = ','.join(['?'] * len(selected_topics))
-        query = f"SELECT * FROM questions WHERE topic IN ({placeholders})"
-        cursor.execute(query, selected_topics)
-    else:
-        cursor.execute("SELECT * FROM questions")
+        query += f" AND topic IN ({placeholders})"
+        params.extend(selected_topics)
         
+    cursor.execute(query, params)
     all_qs = [dict(row) for row in cursor.fetchall()]
     conn.close()
     
     if not all_qs:
-        flash("No questions found for the selected topics!")
+        flash("No questions found for your selection!")
         return redirect(url_for('home'))
         
     random.shuffle(all_qs)
     quiz_qs = all_qs[:num_questions]
     
-    session['selected_topics'] = ", ".join(selected_topics) if selected_topics else "All Topics"
+    session['selected_topics'] = f"Subject: {selected_subject} | Topics: " + (", ".join(selected_topics) if selected_topics else "All")
     session['quiz_questions'] = quiz_qs
     
-    return render_template('quiz.html', username=session['logged_in_user'], questions=quiz_qs)
+    return render_template('quiz.html', username=session['logged_in_user'], questions=quiz_qs, topic=selected_subject)
 
 @app.route('/submit_quiz', methods=['POST'])
 @login_required
@@ -190,7 +221,6 @@ def submit_quiz():
     
     for q in quiz_qs:
         q_id = str(q['id'])
-        # Updated to match 'question_<id>' from quiz.html
         user_ans = request.form.get(f'question_{q_id}', '').upper()
         is_correct = (user_ans == q['correct_option'])
         
@@ -214,7 +244,6 @@ def submit_quiz():
     total = len(quiz_qs)
     percentage = round((score / total) * 100, 2) if total > 0 else 0
     
-    # Save Attempt permanently
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute('''
@@ -231,24 +260,37 @@ def submit_quiz():
 def topics():
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT DISTINCT topic, COUNT(*) as question_count FROM questions GROUP BY topic")
+    cursor.execute("SELECT subject, topic, COUNT(*) as question_count FROM questions GROUP BY subject, topic")
     topic_list = cursor.fetchall()
+    
+    # Fetch counts to define the stats dictionary
+    cursor.execute("SELECT COUNT(*) FROM questions")
+    total_questions = cursor.fetchone()[0]
+    
+    cursor.execute("SELECT COUNT(DISTINCT topic) FROM questions")
+    total_topics = cursor.fetchone()[0]
+    
     conn.close()
-    return render_template('topics.html', topics=topic_list)
 
-# --- ADMIN DASHBOARD & MANAGEMENT ROUTES ---
+    stats = {
+        'total_questions': total_questions,
+        'total_topics': total_topics
+    }
+
+    return render_template('topics.html', topics=topic_list, stats=stats)
+
+# --- ADMIN ROUTES ---
 
 @app.route('/admin')
 @login_required
 def admin():
     if session.get('user_role') != 'admin':
-        flash("Access denied. Admin privileges required.")
+        flash("Access denied.")
         return redirect(url_for('home'))
         
     conn = get_db()
     cursor = conn.cursor()
     
-    # Direct fetch ensures the latest values are loaded
     cursor.execute("SELECT id, username, password, role FROM users ORDER BY id ASC")
     users = cursor.fetchall()
     
@@ -259,15 +301,19 @@ def admin():
     attempts = cursor.fetchall()
     
     conn.close()
-    return render_template('admin.html', users=users, questions=questions, attempts=attempts)
 
+    stats = {
+        'total_users': len(users),
+        'total_questions': len(questions),
+        'total_attempts': len(attempts)
+    }
 
-# --- UPLOAD CSV ROUTE (Fixes your 404 error!) ---
+    return render_template('admin.html', users=users, questions=questions, attempts=attempts, stats=stats)
+
 @app.route('/admin/upload_csv', methods=['POST'])
 @login_required
 def upload_csv():
     if session.get('user_role') != 'admin':
-        flash("Access denied.")
         return redirect(url_for('home'))
 
     file = request.files.get('file') or request.files.get('csv_file')
@@ -278,7 +324,6 @@ def upload_csv():
     if file.filename.endswith('.csv'):
         try:
             df = pd.read_csv(file)
-            # Clean column names
             df.columns = [c.strip().lower() for c in df.columns]
 
             conn = get_db()
@@ -286,9 +331,10 @@ def upload_csv():
 
             for _, row in df.iterrows():
                 cursor.execute('''
-                    INSERT INTO questions (topic, question_text, option_a, option_b, option_c, option_d, correct_option, explanation)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO questions (subject, topic, question_text, option_a, option_b, option_c, option_d, correct_option, explanation)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ''', (
+                    str(row.get('subject', 'General')),
                     str(row.get('topic', 'General')),
                     str(row.get('question_text', '')),
                     str(row.get('option_a', '')),
@@ -300,22 +346,18 @@ def upload_csv():
                 ))
             conn.commit()
             conn.close()
-            flash("CSV questions uploaded successfully!")
+            flash("CSV uploaded successfully!")
         except Exception as e:
             flash(f"Error processing CSV: {str(e)}")
-    else:
-        flash("Please upload a valid .csv file.")
-
     return redirect(url_for('admin'))
 
-
-# --- ADD QUESTION MANUALLY ---
 @app.route('/admin/add_question', methods=['POST'])
 @login_required
 def add_question():
     if session.get('user_role') != 'admin':
         return redirect(url_for('home'))
 
+    subject = request.form.get('subject', 'General').strip()
     topic = request.form.get('topic', '').strip()
     question_text = request.form.get('question_text', '').strip()
     option_a = request.form.get('option_a', '').strip()
@@ -329,60 +371,13 @@ def add_question():
         conn = get_db()
         cursor = conn.cursor()
         cursor.execute('''
-            INSERT INTO questions (topic, question_text, option_a, option_b, option_c, option_d, correct_option, explanation)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ''', (topic, question_text, option_a, option_b, option_c, option_d, correct_option, explanation))
+            INSERT INTO questions (subject, topic, question_text, option_a, option_b, option_c, option_d, correct_option, explanation)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (subject, topic, question_text, option_a, option_b, option_c, option_d, correct_option, explanation))
         conn.commit()
         conn.close()
         flash("Question added successfully!")
-    else:
-        flash("Please fill in all required question fields.")
-
     return redirect(url_for('admin'))
-
-
-# --- DELETE QUESTION ---
-@app.route('/admin/delete_question/<int:q_id>', methods=['POST'])
-@login_required
-def delete_question(q_id):
-    if session.get('user_role') != 'admin':
-        return redirect(url_for('home'))
-
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM questions WHERE id = ?", (q_id,))
-    conn.commit()
-    conn.close()
-    flash("Question deleted successfully!")
-    return redirect(url_for('admin'))
-
-
-# --- ADD USER ---
-@app.route('/admin/add_user', methods=['POST'])
-@login_required
-def add_user():
-    if session.get('user_role') != 'admin':
-        return redirect(url_for('home'))
-
-    username = request.form.get('username', '').strip()
-    password = request.form.get('password', '').strip()
-    role = request.form.get('role', 'user')
-
-    if username and password:
-        conn = get_db()
-        cursor = conn.cursor()
-        try:
-            cursor.execute("INSERT INTO users (username, password, role) VALUES (?, ?, ?)", (username, password, role))
-            conn.commit()
-            flash("User created successfully!")
-        except sqlite3.IntegrityError:
-            flash("Username already exists!")
-        finally:
-            conn.close()
-
-    return redirect(url_for('admin'))
-
-
 # --- DELETE USER ---
 @app.route('/admin/delete_user/<int:user_id>', methods=['POST'])
 @login_required
@@ -398,64 +393,26 @@ def delete_user(user_id):
     flash("User deleted successfully!")
     return redirect(url_for('admin'))
 
-# --- USER PROFILE MANAGEMENT ---
+@app.route('/admin/delete_question/<int:q_id>', methods=['POST'])
+@login_required
+def delete_question(q_id):
+    if session.get('user_role') != 'admin':
+        return redirect(url_for('home'))
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM questions WHERE id = ?", (q_id,))
+    conn.commit()
+    conn.close()
+    flash("Question deleted successfully!")
+    return redirect(url_for('admin'))
 
 @app.route('/profile')
 @login_required
 def profile():
     return render_template('profile.html', username=session.get('logged_in_user'))
 
-@app.route('/update_profile', methods=['POST'])
-@login_required
-def update_profile():
-    user_id = session.get('user_id')
-    old_username = session.get('logged_in_user')
-    new_username = request.form.get('new_username', '').strip()
-    new_password = request.form.get('new_password', '').strip()
-    
-    if not new_username:
-        flash("Username cannot be empty.")
-        return redirect(url_for('profile'))
-
-    conn = get_db()
-    cursor = conn.cursor()
-
-    try:
-        if new_password:
-            # Update both username and password using user_id
-            cursor.execute('''
-                UPDATE users 
-                SET username = ?, password = ? 
-                WHERE id = ?
-            ''', (new_username, new_password, user_id))
-        else:
-            # Update only username using user_id
-            cursor.execute('''
-                UPDATE users 
-                SET username = ? 
-                WHERE id = ?
-            ''', (new_username, user_id))
-
-        # Synchronize historical quiz attempts to match the updated username
-        cursor.execute('''
-            UPDATE quiz_attempts 
-            SET username = ? 
-            WHERE username = ?
-        ''', (new_username, old_username))
-
-        conn.commit()
-        
-        # Update current session data
-        session['logged_in_user'] = new_username
-        flash("Profile updated successfully!")
-        
-    except sqlite3.IntegrityError:
-        flash("Username already taken! Please choose a different one.")
-    finally:
-        conn.close()
-
-    return redirect(url_for('profile'))
-
 if __name__ == '__main__':
     init_db()
+    migrate_db()
     app.run(debug=True)
